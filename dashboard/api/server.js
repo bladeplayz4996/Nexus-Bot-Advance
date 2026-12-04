@@ -33,16 +33,38 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-const allowedOrigins = [process.env.DASHBOARD_URL, process.env.API_URL].filter(Boolean);
+
+const allowedOrigins = [
+  process.env.DASHBOARD_URL,
+  process.env.API_URL,
+]
+  .filter(Boolean)
+  .map((value) => value.trim().replace(/\/+$/, ''));
+
 app.use(cors({
   origin: (origin, cb) => {
+    // Requests without an Origin header (curl, server-to-server).
     if (!origin) return cb(null, true);
-    if (allowedOrigins.some((o) => o && origin === o)) return cb(null, true);
-    logger.warn({ origin }, 'CORS rejection');
+
+    // Same-origin production requests.
+    const requestOrigin = origin.trim().replace(/\/+$/, '');
+    const renderOrigin = process.env.RENDER_EXTERNAL_URL
+      ?.trim()
+      .replace(/\/+$/, '');
+
+    if (
+      allowedOrigins.includes(requestOrigin) ||
+      (renderOrigin && requestOrigin === renderOrigin)
+    ) {
+      return cb(null, true);
+    }
+
+    logger.warn({ origin: requestOrigin }, 'CORS rejection');
     return cb(new Error('CORS: origin not allowed'));
   },
   credentials: true,
 }));
+
 
 app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
