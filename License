@@ -1,0 +1,16 @@
+
+---
+
+## 5. Updated Verification for STEP 01
+
+From inside `NEXUS/`:
+
+```bash
+# Reinstall — pg / connect-pg-simple removed, mongoose / connect-mongo added
+npm install
+
+# Sanity checks
+node -e "import('mongoose').then(()=>console.log('mongoose ok'))"
+node -e "import('connect-mongo').then(()=>console.log('connect-mongo ok'))"
+npx vite --version
+npx tailwindcss --help >/dev/null && echo "tailwind ok"

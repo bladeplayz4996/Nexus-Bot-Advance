@@ -1,0 +1,57 @@
+{
+  "name": "nexus-bot",
+  "version": "0.1.0",
+  "description": "Nexus — One Bot. Complete Server Management.",
+  "private": true,
+  "type": "module",
+  "main": "bot/index.js",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n bot,api,client -c blue,green,magenta \"npm:dev:bot\" \"npm:dev:api\" \"npm:dev:client\"",
+    "dev:bot": "nodemon --watch bot --watch data bot/index.js",
+    "dev:api": "nodemon --watch dashboard/api --watch data dashboard/api/server.js",
+    "dev:client": "vite --config dashboard/interface/vite.config.js",
+    "build": "vite build --config dashboard/interface/vite.config.js",
+    "start": "concurrently -n bot,api -c blue,green \"npm:start:bot\" \"npm:start:api\"",
+    "start:bot": "node bot/index.js",
+    "start:api": "node dashboard/api/server.js",
+    "db:sync": "node data/schemas/sync.js",
+    "db:seed": "node data/schemas/seed.js",
+    "deploy": "node scripts/deploy_commands.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.52",
+    "axios": "^1.7.2",
+    "connect-mongo": "^5.1.0",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "csrf-csrf": "^3.0.6",
+    "discord.js": "^14.15.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.3.1",
+    "express-session": "^1.18.0",
+    "helmet": "^7.1.0",
+    "mongoose": "^8.5.0",
+    "node-cron": "^3.0.3",
+    "pino": "^9.2.0",
+    "pino-pretty": "^11.2.1",
+    "rss-parser": "^3.13.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.19",
+    "concurrently": "^8.2.2",
+    "nodemon": "^3.1.4",
+    "postcss": "^8.4.39",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.24.1",
+    "tailwindcss": "^3.4.4",
+    "vite": "^5.3.3"
+  }
+}
