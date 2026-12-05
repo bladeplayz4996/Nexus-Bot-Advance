@@ -3,20 +3,10 @@
  *
  * requireGuildAccess:
  *   1. Loads the guild doc from MongoDB
- *   2. Rejects if botPresent === false
+ *   2. Auto-creates the doc if missing but the user has owner/admin/manage perms
+ *      (covers fresh installs / DB resets without requiring a bot restart)
  *   3. Verifies the session user can manage it per dashboard.accessMode
- *   4. Attaches req.guild (doc) + req.userGuild (session snapshot) for handlers
- *
- * Access rules (dashboard.accessMode):
- *   'owner'  → guild owner only
- *   'admins' → owner OR Administrator OR ManageGuild (default)
- *   'roles'  → owner OR Administrator OR ManageGuild OR one of
- *              dashboard.staffRoles / dashboard.adminRoles
- *
- * Guild list freshness:
- *   - session.guilds is a login-time snapshot.
- *   - We refresh it via fetchUserGuilds() before writes when it is > 60s old.
- *   - GET /api/guilds always refreshes (see guild_routes).
+ *   4. Attaches req.guild + req.userGuild
  */
 
 import { Guild } from '../../../data/schemas/models/Guild.js';
@@ -51,11 +41,18 @@ async function refreshSessionGuilds(session) {
 
 function hasBit(permissionsStr, bit) {
   try {
-    const perms = BigInt(permissionsStr ?? '0');
-    return (perms & bit) !== 0n;
+    return (BigInt(permissionsStr ?? '0') & bit) !== 0n;
   } catch {
     return false;
   }
+}
+
+function hasManagePermissions(userGuild) {
+  if (!userGuild) return false;
+  if (userGuild.owner) return true;
+  if (hasBit(userGuild.permissions, ADMIN)) return true;
+  if (hasBit(userGuild.permissions, MANAGE_GUILD)) return true;
+  return false;
 }
 
 async function canManageViaRoles(session, guildId, guildDoc) {
@@ -80,16 +77,13 @@ async function canManageViaRoles(session, guildId, guildDoc) {
 }
 
 async function verifyAccess(session, guildDoc, userGuild) {
-  // Owner always permitted
   if (userGuild.owner) return { ok: true };
 
   const accessMode = guildDoc.dashboard?.accessMode ?? 'admins';
   const isAdmin = hasBit(userGuild.permissions, ADMIN);
   const isManager = hasBit(userGuild.permissions, MANAGE_GUILD);
 
-  if (accessMode === 'owner') {
-    return { ok: false, reason: 'owner_only' };
-  }
+  if (accessMode === 'owner') return { ok: false, reason: 'owner_only' };
   if (accessMode === 'admins') {
     return isAdmin || isManager
       ? { ok: true }
@@ -98,9 +92,7 @@ async function verifyAccess(session, guildDoc, userGuild) {
   if (accessMode === 'roles') {
     if (isAdmin || isManager) return { ok: true };
     const rolesOk = await canManageViaRoles(session, guildDoc.guildId, guildDoc);
-    return rolesOk
-      ? { ok: true }
-      : { ok: false, reason: 'insufficient_roles' };
+    return rolesOk ? { ok: true } : { ok: false, reason: 'insufficient_roles' };
   }
   return { ok: false, reason: 'unknown_access_mode' };
 }
@@ -112,18 +104,7 @@ export async function requireGuildAccess(req, res, next) {
       return res.status(400).json({ error: 'bad_guild_id', message: 'Invalid guild ID.' });
     }
 
-    const guildDoc = await Guild.findOne({ guildId });
-    if (!guildDoc) {
-      return res.status(404).json({ error: 'guild_not_found', message: 'Guild not found.' });
-    }
-    if (guildDoc.botPresent === false) {
-      return res.status(409).json({
-        error: 'bot_not_present',
-        message: 'Nexus is not currently in this guild. Reinvite the bot to continue.',
-      });
-    }
-
-    // Refresh session guilds if stale (writes and reads both benefit)
+    // Refresh session guild list if stale (needed for the auto-create branch).
     await refreshSessionGuilds(req.session);
 
     const userGuild = req.session.guilds?.find((g) => g.id === guildId);
@@ -131,6 +112,38 @@ export async function requireGuildAccess(req, res, next) {
       return res.status(403).json({
         error: 'not_a_member',
         message: 'You are not a member of this guild.',
+      });
+    }
+
+    let guildDoc = await Guild.findOne({ guildId });
+
+    // ── Auto-create when missing but user is owner/admin/manage_guild ──
+    if (!guildDoc) {
+      if (!hasManagePermissions(userGuild)) {
+        return res.status(404).json({
+          error: 'guild_not_initialized',
+          message: 'Nexus has not yet synchronized this guild. Invite the bot or wait for the next sync, then refresh.',
+          needs_bot: true,
+        });
+      }
+
+      guildDoc = await Guild.create({
+        guildId,
+        name: userGuild.name ?? '',
+        iconUrl: userGuild.icon
+          ? `https://cdn.discordapp.com/icons/${guildId}/${userGuild.icon}.png?size=128`
+          : null,
+        // botPresent: false until the bot confirms it's actually in the guild.
+        botPresent: false,
+      });
+
+      logger.info({ guildId, userId: req.session.userId }, 'Auto-created guild config from dashboard access');
+    }
+
+    if (guildDoc.botPresent === false) {
+      return res.status(409).json({
+        error: 'bot_not_present',
+        message: 'Nexus is not currently in this guild. Reinvite the bot to continue.',
       });
     }
 
