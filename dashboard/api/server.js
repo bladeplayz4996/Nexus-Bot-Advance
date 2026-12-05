@@ -20,6 +20,7 @@ import guildRoutes from './guild_routes.js';
 import economyRoutes from './economy_routes.js';
 import moderationRoutes from './moderation_routes.js';
 import levelsRoutes from './levels_routes.js';
+import snapshotRoutes from './snapshot_routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
