@@ -24,6 +24,7 @@ import { tick as backupTick } from './backup_feature.js';
 import { tick as socialFeedsTick } from './social_feeds_feature.js';
 import { tick as statChannelsTick } from './stat_channels_feature.js';
 import { reconcileTempChannels } from './temp_voice_feature.js';
+import { upsertSnapshot } from '../../data/schemas/snapshot_sync.js';
 import { logger, logError } from '../global_addons/error_logger.js';
 
 let timers = [];
@@ -37,6 +38,12 @@ async function runGiveaways(client) {
   for (const g of due) {
     const doc = await Giveaway.findById(g._id);
     if (doc) await endGiveaway(doc, { client });
+  }
+}
+
+async function refreshAllSnapshots(client) {
+  for (const guild of client.guilds.cache.values()) {
+    await upsertSnapshot(guild);
   }
 }
 
@@ -55,6 +62,7 @@ export function startScheduler(client) {
   timers.push(setInterval(() => wrap('socialFeeds', () => socialFeedsTick(client)), 5 * 60_000));
   timers.push(setInterval(() => wrap('statChannels', () => statChannelsTick(client)), 5 * 60_000));
   timers.push(setInterval(() => wrap('birthdays', () => birthdayTick(client)), 60 * 60_000));
+  timers.push(setInterval(() => wrap('snapshots', () => refreshAllSnapshots(client)), 30 * 60_000));
 
   wrap('giveaways', () => runGiveaways(client));
   wrap('calendar', () => calendarTick(client));
