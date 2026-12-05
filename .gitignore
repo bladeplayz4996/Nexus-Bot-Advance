@@ -8,10 +8,11 @@ node_modules/
 .env.local
 .env.*.local
 
-# Build output
+# Build output — FadeHost's postinstall builds this fresh
 dist/
 build/
 dashboard/interface/dist/
+dashboard/interface/.vite/
 
 # Logs
 logs/
@@ -20,7 +21,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Runtime data (generated backups, transcripts, exports)
+# Runtime data
 data/backups/
 data/exports/
 data/uploads/
@@ -34,8 +35,5 @@ Thumbs.db
 *.swo
 *~
 
-# Coverage / testing artifacts (added later if needed)
+# Coverage (from the separate test project)
 coverage/
-
-# Vite
-.vite/
