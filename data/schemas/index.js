@@ -25,3 +25,4 @@ export { Verification } from './models/Verification.js';
 export { Permit } from './models/Permit.js';
 export { SocialFeed } from './models/SocialFeed.js';
 export { StatChannel } from './models/StatChannel.js';
+export { GuildSnapshot } from './models/GuildSnapshot.js';
