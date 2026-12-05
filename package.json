@@ -15,12 +15,12 @@
     "dev:api": "nodemon --watch dashboard/api --watch data dashboard/api/server.js",
     "dev:client": "vite --config dashboard/interface/vite.config.js",
     "build": "vite build --config dashboard/interface/vite.config.js",
-    "start": "concurrently -n bot,api -c blue,green \"npm:start:bot\" \"npm:start:api\"",
+    "start": "node dashboard/api/server.js",
     "start:bot": "node bot/index.js",
     "start:api": "node dashboard/api/server.js",
+    "postinstall": "npm run build",
     "db:sync": "node data/schemas/sync.js",
-    "db:seed": "node data/schemas/seed.js",
-    "deploy": "node scripts/deploy_commands.js"
+    "db:seed": "node data/schemas/seed.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.52",
