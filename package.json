@@ -9,18 +9,19 @@
     "node": ">=22.0.0",
     "npm": ">=10.0.0"
   },
-  "scripts": {
-    "dev": "concurrently -n bot,api,client -c blue,green,magenta \"npm:dev:bot\" \"npm:dev:api\" \"npm:dev:client\"",
-    "dev:bot": "nodemon --watch bot --watch data bot/index.js",
-    "dev:api": "nodemon --watch dashboard/api --watch data dashboard/api/server.js",
-    "dev:client": "vite --config dashboard/interface/vite.config.js",
-    "build": "vite build --config dashboard/interface/vite.config.js",
-    "start": "node dashboard/api/server.js",
-    "start:bot": "node bot/index.js",
-    "start:api": "node dashboard/api/server.js",
-    "db:sync": "node data/schemas/sync.js",
-    "db:seed": "node data/schemas/seed.js"
-  },
+  
+"scripts": {
+  "dev": "concurrently -n bot,api,client -c blue,green,magenta \"npm:dev:bot\" \"npm:dev:api\" \"npm:dev:client\"",
+  "dev:bot": "nodemon --watch bot --watch data bot/index.js",
+  "dev:api": "nodemon --watch dashboard/api --watch data dashboard/api/server.js",
+  "dev:client": "vite --config dashboard/interface/vite.config.js",
+  "build": "vite build --config dashboard/interface/vite.config.js",
+  "start": "node start.js",
+  "start:bot": "node bot/index.js",
+  "start:api": "node dashboard/api/server.js",
+  "db:sync": "node data/schemas/sync.js",
+  "db:seed": "node data/schemas/seed.js"
+},
   "dependencies": {
     "@napi-rs/canvas": "^0.1.52",
     "axios": "^1.7.2",
