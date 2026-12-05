@@ -145,6 +145,7 @@ export default function SidebarNav({
                 <span className="text-xs text-blue-400/80">
                   {section.icon}
                 </span>
+
                 <span>{section.label}</span>
               </div>
 
@@ -155,9 +156,9 @@ export default function SidebarNav({
                     to={`/g/${guildId}/${section.key}/${item.key}`}
                     label={item.label}
                     icon={
-                      section.items.indexOf(item) === 0
-                        ? <span className="text-xs">{section.icon}</span>
-                        : <span className="text-[10px]">•</span>
+                      <span className="text-xs">
+                        {item.icon || section.icon}
+                      </span>
                     }
                     collapsed={desktopCollapsed}
                   />
@@ -183,6 +184,7 @@ export default function SidebarNav({
               <div className="text-[11px] font-semibold text-slate-300">
                 Nexus Dashboard
               </div>
+
               <div className="text-[10px] text-slate-500">
                 Version 0.1.0
               </div>
