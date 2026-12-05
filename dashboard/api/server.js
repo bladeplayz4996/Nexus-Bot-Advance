@@ -1,4 +1,16 @@
 
+/**
+ * Nexus — Dashboard API Server
+ *
+ * FadeHost combined deployment:
+ * - Express Dashboard API
+ * - React/Vite static dashboard
+ * - Discord OAuth
+ * - MongoDB
+ *
+ * Dashboard and API share the same domain.
+ */
+
 import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
@@ -11,12 +23,14 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { logger } from '../../bot/global_addons/error_logger.js';
+
 import {
   connectDatabase,
   disconnectDatabase,
 } from '../../data/schemas/connection.js';
 
 import { buildSessionMiddleware } from './session.js';
+
 import {
   attachSession,
   requireAuth,
@@ -39,7 +53,10 @@ import snapshotRoutes from './snapshot_routes.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const isProd = process.env.NODE_ENV === 'production';
-const PORT = parseInt(process.env.PORT ?? '3000', 10);
+
+// FadeHost supplies PORT automatically.
+// 5173 is the configured fallback in your FadeHost screenshot.
+const PORT = Number.parseInt(process.env.PORT || '5173', 10);
 
 const app = express();
 
@@ -47,10 +64,12 @@ app.set('trust proxy', 1);
 
 // ── Security ───────────────────────────────────────────────
 
-app.use(helmet({
-  contentSecurityPolicy: isProd ? undefined : false,
-  crossOriginEmbedderPolicy: false,
-}));
+app.use(
+  helmet({
+    contentSecurityPolicy: isProd ? undefined : false,
+    crossOriginEmbedderPolicy: false,
+  })
+);
 
 // ── CORS ───────────────────────────────────────────────────
 
@@ -61,44 +80,41 @@ const allowedOrigins = [
   .filter(Boolean)
   .map((value) => value.trim().replace(/\/+$/, ''));
 
-const renderOrigin = process.env.RENDER_EXTERNAL_URL
-  ?.trim()
-  .replace(/\/+$/, '');
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      // Requests without Origin (curl, server-to-server).
+      if (!origin) {
+        return cb(null, true);
+      }
 
-app.use(cors({
-  origin: (origin, cb) => {
-    // Requests without Origin (curl, server-to-server).
-    if (!origin) return cb(null, true);
+      const requestOrigin = origin.trim().replace(/\/+$/, '');
 
-    const requestOrigin = origin.trim().replace(/\/+$/, '');
+      if (allowedOrigins.includes(requestOrigin)) {
+        return cb(null, true);
+      }
 
-    // Configured origins.
-    if (allowedOrigins.includes(requestOrigin)) {
-      return cb(null, true);
-    }
+      logger.warn(
+        { origin: requestOrigin },
+        'CORS rejection'
+      );
 
-    // Same-origin production requests.
-    if (renderOrigin && requestOrigin === renderOrigin) {
-      return cb(null, true);
-    }
-
-    logger.warn(
-      { origin: requestOrigin },
-      'CORS rejection'
-    );
-
-    return cb(new Error('CORS: origin not allowed'));
-  },
-  credentials: true,
-}));
+      return cb(new Error('CORS: origin not allowed'));
+    },
+    credentials: true,
+  })
+);
 
 // ── Request parsing ────────────────────────────────────────
 
 app.use(express.json({ limit: '256kb' }));
-app.use(express.urlencoded({
-  extended: false,
-  limit: '256kb',
-}));
+
+app.use(
+  express.urlencoded({
+    extended: false,
+    limit: '256kb',
+  })
+);
 
 app.use(cookieParser());
 
@@ -107,12 +123,15 @@ app.use(attachSession);
 
 // ── Rate limiting ──────────────────────────────────────────
 
-app.use('/api', rateLimit({
-  windowMs: 60_000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-}));
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: 60_000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
 
 const authLimiter = rateLimit({
   windowMs: 60_000,
@@ -123,42 +142,39 @@ const authLimiter = rateLimit({
 
 // ── Health endpoints ───────────────────────────────────────
 
-// /api/health
-// Reports process health and database connection status.
+const databaseStates = [
+  'disconnected',
+  'connected',
+  'connecting',
+  'disconnecting',
+];
+
+// FadeHost health check:
+// GET /api/health
 
 app.get('/api/health', (_req, res) => {
-  const states = [
-    'disconnected',
-    'connected',
-    'connecting',
-    'disconnecting',
-  ];
-
   res.json({
     ok: true,
     uptime: Math.round(process.uptime()),
-    db: states[mongoose.connection.readyState] ?? 'unknown',
+    db:
+      databaseStates[mongoose.connection.readyState] ??
+      'unknown',
     version: '0.1.0',
     env: isProd ? 'production' : 'development',
   });
 });
 
-// /api/ready
-// Returns 503 until MongoDB is connected.
+// Database readiness:
+// GET /api/ready
 
 app.get('/api/ready', (_req, res) => {
   const ready = mongoose.connection.readyState === 1;
 
-  const states = [
-    'disconnected',
-    'connected',
-    'connecting',
-    'disconnecting',
-  ];
-
   res.status(ready ? 200 : 503).json({
     ready,
-    db: states[mongoose.connection.readyState] ?? 'unknown',
+    db:
+      databaseStates[mongoose.connection.readyState] ??
+      'unknown',
   });
 });
 
@@ -277,22 +293,47 @@ const dashboardDist = path.resolve(
   'dist'
 );
 
-if (isProd && fs.existsSync(dashboardDist)) {
-  app.use(express.static(dashboardDist, {
-    index: false,
-    maxAge: '1h',
-  }));
+const dashboardIndex = path.join(
+  dashboardDist,
+  'index.html'
+);
+
+// Serve dashboard whenever a valid build exists.
+// This avoids depending only on NODE_ENV for static serving.
+
+if (
+  fs.existsSync(dashboardDist) &&
+  fs.existsSync(dashboardIndex)
+) {
+  logger.info(
+    { dashboardDist },
+    'Dashboard build found'
+  );
+
+  app.use(
+    express.static(dashboardDist, {
+      index: false,
+      maxAge: isProd ? '1h' : 0,
+    })
+  );
 
   // React Router fallback.
+  // API requests are handled above.
+
   app.get('*', (_req, res) => {
-    res.sendFile(
-      path.join(dashboardDist, 'index.html')
+    res.sendFile(dashboardIndex);
+  });
+} else {
+  logger.error(
+    { dashboardDist },
+    'Dashboard build missing. Run npm run build.'
+  );
+
+  app.get('/', (_req, res) => {
+    res.status(503).send(
+      'Nexus dashboard build is missing. Please check the deployment build.'
     );
   });
-} else if (isProd) {
-  logger.warn(
-    `Dashboard build not found at ${dashboardDist} — /api/* works but the UI will 404.`
-  );
 }
 
 // ── Global error handler ───────────────────────────────────
@@ -347,21 +388,31 @@ async function start() {
       throw new Error('MONGODB_URI is not set.');
     }
 
+    if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+      throw new Error(`Invalid server port: ${PORT}`);
+    }
+
     // Connect database.
 
     await connectDatabase();
 
-    // Start API server.
+    // Start API server on FadeHost's assigned port.
 
-    const server = app.listen(PORT, () => {
+    const server = app.listen(PORT, '0.0.0.0', () => {
       logger.info(
-        `Nexus API listening on port ${PORT} (${isProd ? 'production' : 'development'})`
+        `Nexus API listening on 0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`
       );
     });
 
     // ── Graceful shutdown ──────────────────────────────────
 
+    let shuttingDown = false;
+
     const shutdown = (signal) => {
+      if (shuttingDown) return;
+
+      shuttingDown = true;
+
       logger.info(
         `Received ${signal}. Shutting down API...`
       );
@@ -382,6 +433,7 @@ async function start() {
       });
 
       setTimeout(() => {
+        logger.error('API shutdown timed out.');
         process.exit(1);
       }, 10_000).unref();
     };
@@ -389,6 +441,14 @@ async function start() {
     process.on('SIGINT', () => shutdown('SIGINT'));
     process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+    server.on('error', (err) => {
+      logger.fatal(
+        { err },
+        'API server error'
+      );
+
+      shutdown('SERVER_ERROR');
+    });
   } catch (err) {
     logger.fatal(
       { err },
